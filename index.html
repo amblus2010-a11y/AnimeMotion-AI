@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AnimeMotion AI</title>
+<style>
+body {
+  background:#101018;
+  color:white;
+  font-family:Arial;
+  text-align:center;
+  padding:25px;
+}
+h1 {color:#b388ff;}
+.panel {
+  max-width:500px;
+  margin:auto;
+  background:#20202e;
+  padding:20px;
+  border-radius:18px;
+}
+button,select,input {
+  padding:12px;
+  margin:10px;
+  border-radius:10px;
+}
+button {
+  background:#7545e8;
+  color:white;
+  border:0;
+  cursor:pointer;
+}
+canvas,video {
+  width:100%;
+  border-radius:12px;
+}
+</style>
+</head>
+<body>
+<h1>⚡ AnimeMotion AI</h1>
+<div class="panel">
+<p>Turn anime images into animated clips</p>
+<input type="file" id="upload" accept="image/*">
+<select id="effect">
+<option value="zoom">Cinematic Zoom</option>
+<option value="pan">Camera Pan</option>
+<option value="shake">Impact Shake</option>
+</select>
+<canvas id="canvas" width="720" height="1280"></canvas>
+<button id="generate">Generate Video</button>
+<p id="status"></p>
+<video id="preview" controls></video>
+<a id="download" hidden>Download Video</a>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const c = $("canvas");
+const ctx = c.getContext("2d");
+let img = new Image();
+let ready = false;
+let previousURL;
+
+$("upload").onchange = e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  ready = false;
+  img.onload = () => {
+    ready = true;
+    draw(0);
+  };
+  img.src = URL.createObjectURL(file);
+};
+
+function draw(t) {
+  const w = c.width, h = c.height;
+  const scale = Math.max(w/img.width,h/img.height)
+    * (1 + 0.15*t);
+  const iw = img.width*scale;
+  const ih = img.height*scale;
+  let x = (w-iw)/2;
+  let y = (h-ih)/2;
+  if ($("effect").value === "pan")
+    x += (iw-w)*0.35*(t-0.5);
+  if ($("effect").value === "shake") {
+    x += Math.sin(t*120)*7;
+    y += Math.cos(t*100)*7;
+  }
+  ctx.fillStyle = "black";
+  ctx.fillRect(0,0,w,h);
+  ctx.drawImage(img,x,y,iw,ih);
+}
+
+$("generate").onclick = () => {
+  if (!ready) {
+    $("status").textContent = "Upload an image first.";
+    return;
+  }
+  if (!window.MediaRecorder || !c.captureStream) {
+    $("status").textContent = "Use Chrome or Edge.";
+    return;
+  }
+  const stream = c.captureStream(30);
+  const recorder = new MediaRecorder(stream);
+  const chunks = [];
+  $("generate").disabled = true;
+  $("status").textContent = "Generating...";
+  $("download").hidden = true;
+  recorder.ondataavailable = e => {
+    if(e.data.size) chunks.push(e.data);
+  };
+  recorder.onstop = () => {
+    const blob = new Blob(chunks,{type:recorder.mimeType});
+    if(previousURL) URL.revokeObjectURL(previousURL);
+    previousURL = URL.createObjectURL(blob);
+    $("preview").src = previousURL;
+    $("download").href = previousURL;
+    $("download").download = "animemotion.webm";
+    $("download").hidden = false;
+    $("status").textContent = "Video ready!";
+    $("generate").disabled = false;
+    stream.getTracks().forEach(t => t.stop());
+  };
+  recorder.start();
+  const start = performance.now();
+  function frame(now) {
+    const t = Math.min((now-start)/5000,1);
+    draw(t);
+    if(t<1) requestAnimationFrame(frame);
+    else recorder.stop();
+  }
+  requestAnimationFrame(frame);
+};
+</script>
+</body>
+</html>
